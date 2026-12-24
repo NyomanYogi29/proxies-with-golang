@@ -31,6 +31,7 @@ func bulldBackends(backendUrls []string) ([]*Backend, error) {
 	}
 
 	backends := make([]*Backend, len(backendUrls))
+	// u = urls
 	for i, u := range backendUrls {
 		parsedUrls, err := url.Parse(u)
 		if err != nil {
@@ -59,13 +60,21 @@ func NewReverseProxy(backendUrls []string) (*ReverseProxy, error) {
 }
 
 func (p *ReverseProxy) nextHealthyBackend() *Backend {
-	total := uint64(len(p.backends))
+	p.mu.RLock()
+	backends := p.backends
+	p.mu.RUnlock()
+
+	total := uint64(len(backends))
+	if total == 0 {
+		return nil
+	}
+
 	start := atomic.AddUint64(&p.current, 1) - 1
 
 	for i := range total {
 		idx := (start + i) % total
 		if p.backends[idx].alive.Load() {
-			return p.backends[idx]
+			return backends[idx]
 		}
 	}
 
@@ -73,7 +82,11 @@ func (p *ReverseProxy) nextHealthyBackend() *Backend {
 }
 
 func (p *ReverseProxy) checkAll(client *http.Client) {
-	for _, b := range p.backends {
+	p.mu.RLock()
+	backends := p.backends
+	p.mu.RUnlock()
+
+	for _, b := range backends {
 		res, err := client.Get(b.url.String())
 		if err != nil {
 			b.alive.Store(false)
@@ -108,6 +121,19 @@ func (p *ReverseProxy) StartHealthCheck(ctx context.Context, interval time.Durat
 			}
 		}
 	}()
+}
+
+func (p *ReverseProxy) UpdateBakcneds(newUrls []string) error {
+	backends, err := bulldBackends(newUrls)
+	if err != nil {
+		return err
+	}
+
+	p.mu.Lock()
+	p.backends = backends
+	p.mu.Unlock()
+
+	return nil
 }
 
 func (p *ReverseProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
