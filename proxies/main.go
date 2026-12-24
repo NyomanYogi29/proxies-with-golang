@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"forward-proxies-go/middleware"
+	"forward-proxies-go/worker"
 	"log"
 	"net/http"
 	"time"
@@ -22,6 +23,7 @@ func main() {
 
 	limiter := middleware.NewRateLimiter(10, 50)
 	cache := middleware.NewCache(30 * time.Second)
+	worker.StartCacheCleanup(ctx, cache, 1*time.Minute)
 
 	handler := limiter.Middleware(cache.Middleware(reverse))
 

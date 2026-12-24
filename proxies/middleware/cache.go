@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"maps"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -44,6 +45,22 @@ func (rec *responseRecorder) Write(b []byte) (int, error) {
 	return rec.ResponseWriter.Write(b)
 }
 
+func (c *Cache) DeleteExpired() int {
+	now := time.Now()
+	deleted := 0
+
+	c.mu.Lock()
+	for key, entry := range c.entries {
+		if now.After(entry.expiresAt) {
+			delete(c.entries, key)
+			deleted++
+		}
+	}
+	c.mu.Unlock()
+
+	return deleted
+}
+
 func (c *Cache) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
@@ -74,9 +91,12 @@ func (c *Cache) Middleware(next http.Handler) http.Handler {
 		}
 
 		rec.Header().Set("X-Cache", "MISS")
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(rec, r)
 
-		if rec.statusCode == http.StatusOK {
+		cc := strings.ToLower(rec.Header().Get("Cache-Control"))
+		cacheable := !strings.Contains(cc, "no-store") && !strings.Contains(cc, "private")
+
+		if rec.statusCode == http.StatusOK && cacheable {
 			c.mu.Lock()
 			c.entries[key] = cacheEntry{
 				statusCode: rec.statusCode,
