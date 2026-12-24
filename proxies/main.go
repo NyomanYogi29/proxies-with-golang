@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"forward-proxies-go/middleware"
 	"log"
 	"net/http"
 	"time"
@@ -19,10 +20,15 @@ func main() {
 		log.Fatal(err)
 	}
 
+	limiter := middleware.NewRateLimiter(10, 50)
+	cache := middleware.NewCache(30 * time.Second)
+
+	handler := limiter.Middleware(cache.Middleware(reverse))
+
 	reverse.StartHealthCheck(ctx, 10*time.Second)
 
 	go func() {
 		log.Fatal(http.ListenAndServe(":8081", forward))
 	}()
-	log.Fatal(http.ListenAndServe(":8080", reverse))
+	log.Fatal(http.ListenAndServe(":8080", handler))
 }
