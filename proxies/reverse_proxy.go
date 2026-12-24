@@ -25,7 +25,7 @@ type ReverseProxy struct {
 	current uint64
 }
 
-func bulldBackends(backendUrls []string) ([]*Backend, error) {
+func buildBackends(backendUrls []string) ([]*Backend, error) {
 	if len(backendUrls) == 0 {
 		return nil, errors.New("Backend urls cannot be empty")
 	}
@@ -51,7 +51,7 @@ func bulldBackends(backendUrls []string) ([]*Backend, error) {
 }
 
 func NewReverseProxy(backendUrls []string) (*ReverseProxy, error) {
-	backends, err := bulldBackends(backendUrls)
+	backends, err := buildBackends(backendUrls)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (p *ReverseProxy) StartHealthCheck(ctx context.Context, interval time.Durat
 }
 
 func (p *ReverseProxy) UpdateBakcneds(newUrls []string) error {
-	backends, err := bulldBackends(newUrls)
+	backends, err := buildBackends(newUrls)
 	if err != nil {
 		return err
 	}
