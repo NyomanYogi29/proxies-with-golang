@@ -73,7 +73,7 @@ func (p *ReverseProxy) nextHealthyBackend() *Backend {
 
 	for i := range total {
 		idx := (start + i) % total
-		if p.backends[idx].alive.Load() {
+		if backends[i].alive.Load() {
 			return backends[idx]
 		}
 	}
